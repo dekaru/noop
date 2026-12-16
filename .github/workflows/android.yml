@@ -7,8 +7,6 @@
 name: Android CI
 
 on:
-  push:
-    branches: [journal-sync-noop]
   pull_request:
     branches: [main]
     paths:
@@ -23,7 +21,7 @@ on:
       - 'Packages/WhoopStore/Tests/WhoopStoreTests/Resources/**'
       - 'Strand/Resources/Localizable.xcstrings'
   push:
-    branches: [main]
+    branches: [main, journal-sync-noop]
     paths:
       - 'android/**'
       - '.github/workflows/android.yml'
