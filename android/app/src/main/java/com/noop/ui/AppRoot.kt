@@ -72,6 +72,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -524,6 +525,25 @@ fun AppRoot(viewModel: AppViewModel = viewModel()) {
     // The Updates inbox sheet (opened by the Today header bell). The store is a process singleton so
     // the Today cards and the import path post to the same inbox this sheet renders.
     val context = androidx.compose.ui.platform.LocalContext.current
+
+    // ZJS-2601: notification taps launch this activity with EXTRA_OPEN_ROUTE (journal note ->
+    // Insights, where the journal lives). Consume it once per launch/resume so stale extras never
+    // re-navigate; onNewIntent() updates the intent before ON_RESUME fires for a warm tap.
+    fun consumePendingRoute() {
+        val activity = context.findActivity() ?: return
+        val route = activity.intent?.getStringExtra(EXTRA_OPEN_ROUTE) ?: return
+        activity.intent?.removeExtra(EXTRA_OPEN_ROUTE)
+        if (Destination.entries.any { it.route == route }) nav.navigateTopLevel(route)
+    }
+    LaunchedEffect(Unit) { consumePendingRoute() }
+    val routeLifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    DisposableEffect(routeLifecycleOwner) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) consumePendingRoute()
+        }
+        routeLifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { routeLifecycleOwner.lifecycle.removeObserver(observer) }
+    }
     val updateStore = remember { UpdateStore.from(context) }
     var showUpdatesInbox by remember { mutableStateOf(false) }
     // #984: the changelog sheet a What's New inbox row opens. Held here (not inside the inbox) so it
@@ -1365,6 +1385,12 @@ internal fun BrandMark(size: Dp = 22.dp) {
 }
 
 /** Navigate to a top-level destination with single-top + state save/restore. */
+private fun android.content.Context.findActivity(): android.app.Activity? = when (this) {
+    is android.app.Activity -> this
+    is android.content.ContextWrapper -> baseContext.findActivity()
+    else -> null
+}
+
 private fun NavHostController.navigateTopLevel(route: String) {
     navigate(route) {
         popUpTo(graph.findStartDestination().id) { saveState = true }

@@ -70,6 +70,11 @@ class MainActivity : ComponentActivity() {
             // the UI simply reflects connection state. No blocking here.
         }
 
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         WindowCompat.setDecorFitsSystemWindows(window, false)
@@ -221,6 +226,8 @@ private fun CrashRecoveryScreen(crash: String, onContinue: () -> Unit) {
         }
     }
 }
+
+internal const val EXTRA_OPEN_ROUTE = "com.noop.extra.OPEN_ROUTE"
 
 internal fun appLaunchIntent(context: Context): Intent =
     context.packageManager.getLaunchIntentForPackage(context.packageName)

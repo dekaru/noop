@@ -57,6 +57,11 @@ class FakeStore : JournalStore {
             this.rows[Triple(row.deviceId, row.day, row.question)] = row
         }
     }
+
+    override suspend fun countNew(rows: List<JournalEntry>): Int =
+        rows.distinctBy { Triple(it.deviceId, it.day, it.question) }.count { row ->
+            Triple(row.deviceId, row.day, row.question) !in this.rows
+        }
 }
 
 fun pageOf(vararg answers: JournalSyncProtocol.Answer, next: Long? = null): ApiResult.Ok<JournalSyncProtocol.Page> =
@@ -83,12 +88,14 @@ class JournalSyncRunnerTest {
 
         val first = runner.run()
         assertTrue(first is SyncOutcome.Success)
+        assertEquals(2, (first as SyncOutcome.Success).newAnswers)
         assertEquals(2, store.rows.size)
 
         // Server re-delivers the same rows (e.g. a reset ack): upsert, not insert.
         api.answerResults.addLast(pageOf(answer(1), answer(2, question = "Did you feel stressed?")))
         val second = runner.run()
         assertEquals(SyncOutcome.Success(2, 0), second)
+        assertEquals(0, (second as SyncOutcome.Success).newAnswers)
         assertEquals(2, store.rows.size)
         assertEquals(2, store.upsertCalls) // both runs wrote one batch each
         Unit
@@ -177,7 +184,7 @@ class JournalSyncRunnerTest {
         api.answerResults.addLast(ApiResult.Ok(JournalSyncProtocol.Page(emptyList(), 0, null)))
 
         val outcome = runner.run()
-        assertEquals(SyncOutcome.Success(2, 0), outcome)
+        assertEquals(SyncOutcome.Success(2, 0, newAnswers = 2), outcome)
         // two data pages acked, one each; the empty page acks nothing
         assertEquals(2, api.ackCalls.size)
         assertEquals(listOf(1L), api.ackCalls[0])
@@ -204,8 +211,32 @@ class JournalSyncRunnerTest {
 
         val outcome = runner.run()
 
-        assertEquals(SyncOutcome.Success(1, 0), outcome)
+        assertEquals(SyncOutcome.Success(1, 0, newAnswers = 1), outcome)
         assertEquals(1, store.rows.size)
+        Unit
+    }
+
+    // ZJS-2601: newAnswers counts only rows that were not already local; existing rows are 0.
+    @Test
+    fun newAnswersCountsOnlyRowsMissingLocally() = runBlocking {
+        val api = FakeApi()
+        val store = FakeStore()
+        val runner = JournalSyncRunner(api, store)
+        // Pre-existing local row (same natural key as answer(1)).
+        store.upsert(listOf(answer(1).let { JournalSyncProtocol.toJournalEntry(it) }))
+        api.answerResults.addLast(
+            pageOf(
+                answer(1),
+                answer(2, question = "Did you feel stressed?"),
+                answer(3, question = "Did you go to bed early?"),
+            ),
+        )
+
+        val outcome = runner.run()
+
+        assertTrue(outcome is SyncOutcome.Success)
+        assertEquals(2, (outcome as SyncOutcome.Success).newAnswers)
+        assertEquals(3, store.rows.size)
         Unit
     }
 

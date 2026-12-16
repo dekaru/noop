@@ -2911,6 +2911,10 @@
     <string name="journal_sync_state_ok">Up to date</string>
     <string name="journal_sync_pending_title">Journal</string>
     <string name="journal_sync_pending_notif">%1$d question(s) wait for your answer</string>
+    <plurals name="journal_sync_new_answers_notif">
+        <item quantity="one">Journal: %1$d new answer from Marcos</item>
+        <item quantity="other">Journal: %1$d new answers from Marcos</item>
+    </plurals>
     <string name="journal_sync_channel_description">Discreet notice when the daily journal has unanswered questions</string>
     <string name="journal_sync_state_auth_failed">Token invalid</string>
     <string name="journal_sync_state_error">Paused after an error</string>

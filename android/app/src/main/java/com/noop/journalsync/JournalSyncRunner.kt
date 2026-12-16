@@ -19,6 +19,13 @@ import com.noop.ui.JournalGroup
 interface JournalStore {
     /** Single-commit write of a batch (Room @Upsert under the hood = idempotent). */
     suspend fun upsert(rows: List<JournalEntry>)
+
+    /**
+     * ZJS-2601: how many of [rows] are NEW for this device right now — i.e. no row with the
+     * same natural key (deviceId, day, question) already exists locally. Called BEFORE the
+     * matching [upsert] so the count reflects what the sync actually brought in.
+     */
+    suspend fun countNew(rows: List<JournalEntry>): Int
 }
 
 sealed class SyncOutcome {
@@ -27,6 +34,8 @@ sealed class SyncOutcome {
         val synced: Int,
         val discarded: Int,
         val remoteCatalog: JournalSyncProtocol.RemoteCatalog? = null,
+        /** ZJS-2601: rows genuinely new for this device (N in the "new answers" notification). */
+        val newAnswers: Int = 0,
     ) : SyncOutcome()
     data class AuthFailed(val code: Int) : SyncOutcome()
     data class Retry(val message: String) : SyncOutcome()
@@ -90,6 +99,7 @@ class JournalSyncRunner(
 
         var synced = 0
         var discarded = 0
+        var newAnswers = 0
         var after: Long? = null
 
         // (b) page loop: pull -> parse -> upsert ONE call -> ONLY THEN ack.
@@ -104,9 +114,17 @@ class JournalSyncRunner(
                     discarded += page.discarded
                     if (page.answers.isEmpty()) {
                         // Empty page terminates the loop (server delivers pending-ack until empty).
-                        return SyncOutcome.Success(synced, discarded, remoteCatalog)
+                        return SyncOutcome.Success(synced, discarded, remoteCatalog, newAnswers)
                     }
                     val entries = JournalSyncProtocol.toJournalEntries(page.answers)
+                    // ZJS-2601: count rows that are new BEFORE the upsert writes them. A failing
+                    // count must never block the sync itself; it just reports zero new.
+                    val newInPage = try {
+                        store.countNew(entries)
+                    } catch (error: Exception) {
+                        if (error is kotlinx.coroutines.CancellationException) throw error
+                        0
+                    }
                     // Commit FIRST; any exception escapes as Retry with no ack sent.
                     try {
                         store.upsert(entries)
@@ -114,6 +132,7 @@ class JournalSyncRunner(
                         if (error is kotlinx.coroutines.CancellationException) throw error
                         return SyncOutcome.Retry("upsert failed: ${error.javaClass.simpleName}")
                     }
+                    newAnswers += newInPage
                     // Commit succeeded — now (and only now) ack the valid ids.
                     val ids = page.answers.map { it.id }
                     when (val ack = api.postAck(ids)) {

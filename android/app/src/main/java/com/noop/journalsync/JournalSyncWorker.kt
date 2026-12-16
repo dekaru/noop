@@ -57,10 +57,16 @@ class JournalSyncWorker(
             cfClientSecret = settings.cfClientSecret(),
         )
         val database = WhoopDatabase.get(applicationContext)
+        val dao = database.whoopDao()
         val store = object : JournalStore {
             override suspend fun upsert(rows: List<JournalEntry>) {
-                database.whoopDao().upsertJournal(rows)
+                dao.upsertJournal(rows)
             }
+
+            override suspend fun countNew(rows: List<JournalEntry>): Int =
+                rows.distinctBy { Triple(it.deviceId, it.day, it.question) }.count { row ->
+                    dao.journalEntryCount(row.deviceId, row.day, row.question) == 0
+                }
         }
         val catalogProvider: suspend () -> List<JournalSyncProtocol.CatalogQuestion> = {
             JournalSyncRunner.catalogFromItems(
@@ -81,6 +87,8 @@ class JournalSyncWorker(
         return when (outcome) {
             is SyncOutcome.Success -> {
                 settings.recordSuccess()
+                // ZJS-2601: silent low-importance note when this sync brought N > 0 new answers.
+                JournalNewAnswersNotifier.notifyNewAnswers(applicationContext, outcome.newAnswers)
                 // ZJS-F6: adopt the server's SSOT catalog (only while sync is enabled; local wins,
                 // customs/hidden never deleted). Skipped when the server hash did not change.
                 val remoteCatalog = outcome.remoteCatalog

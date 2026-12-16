@@ -525,6 +525,10 @@ interface WhoopDao : DeviceRegistryDao {
     @Upsert
     suspend fun upsertJournal(rows: List<JournalEntry>)
 
+    /** ZJS-2601: 0 = this natural key is not stored yet (a new answer for this device). */
+    @Query("SELECT COUNT(*) FROM journal WHERE deviceId = :deviceId AND day = :day AND question = :question")
+    suspend fun journalEntryCount(deviceId: String, day: String, question: String): Int
+
     @Upsert
     suspend fun upsertWorkouts(rows: List<WorkoutRow>)
 

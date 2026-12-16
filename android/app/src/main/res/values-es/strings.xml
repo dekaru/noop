@@ -2882,6 +2882,10 @@
     <string name="journal_sync_state_ok">Al día</string>
     <string name="journal_sync_pending_title">Journal</string>
     <string name="journal_sync_pending_notif">%1$d pregunta(s) esperan tu respuesta</string>
+    <plurals name="journal_sync_new_answers_notif">
+        <item quantity="one">Journal: %1$d respuesta nueva de Marcos</item>
+        <item quantity="other">Journal: %1$d respuestas nuevas de Marcos</item>
+    </plurals>
     <string name="journal_sync_channel_description">Aviso discreto cuando el journal del día tiene preguntas sin responder</string>
     <string name="journal_sync_state_auth_failed">Token inválido</string>
     <string name="journal_sync_state_error">Pausado tras un error</string>
