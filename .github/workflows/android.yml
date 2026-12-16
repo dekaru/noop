@@ -66,3 +66,18 @@ jobs:
 
       - name: Run unit tests
         run: ./gradlew testFullDebugUnitTest
+
+      - name: Report unit test failures
+        if: failure()
+        working-directory: android
+        run: |
+          python3 - <<'PY'
+          import glob, xml.etree.ElementTree as ET
+          for f in glob.glob('app/build/test-results/testFullDebugUnitTest/*.xml'):
+              r = ET.parse(f).getroot()
+              for tc in r.iter('testcase'):
+                  for fl in tc.iter('failure'):
+                      m = (tc.get('classname', '') + '.' + tc.get('name', '') + ': ' + (fl.get('message') or '') + ' ' + (fl.text or ''))[:1500]
+                      m = m.replace('%', '%25').replace('\r', '').replace('\n', '%0A')
+                      print('::error title=Unit test failed::' + m)
+          PY

@@ -180,7 +180,7 @@ class JournalSyncRunnerTest {
         val api = FakeApi()
         val runner = JournalSyncRunner(api, FakeStore())
         api.answerResults.addLast(pageOf(answer(1)))
-        api.answerResults.addLast(pageOf(answer(2)))
+        api.answerResults.addLast(pageOf(answer(2, question = "Did you feel stressed?")))
         api.answerResults.addLast(ApiResult.Ok(JournalSyncProtocol.Page(emptyList(), 0, null)))
 
         val outcome = runner.run()
