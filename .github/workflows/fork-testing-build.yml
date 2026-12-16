@@ -9,8 +9,6 @@ name: Testing build (fork)
 
 on:
   workflow_dispatch:
-  push:
-    branches: [journal-sync-noop]
 
 permissions:
   contents: write
